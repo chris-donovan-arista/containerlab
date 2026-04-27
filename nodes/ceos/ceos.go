@@ -23,6 +23,7 @@ import (
 	clabnodes "github.com/srl-labs/containerlab/nodes"
 	clabtypes "github.com/srl-labs/containerlab/types"
 	clabutils "github.com/srl-labs/containerlab/utils"
+	"golang.org/x/crypto/ssh"
 )
 
 const (
@@ -81,6 +82,7 @@ func Register(r *clabnodes.NodeRegistry) {
 
 type ceos struct {
 	clabnodes.DefaultNode
+	sshPubKeys []ssh.PublicKey
 }
 
 // intfMap represents interface mapping config file.
@@ -150,6 +152,7 @@ func (n *ceos) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) err
 
 func (n *ceos) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams) error {
 	clabutils.CreateDirectory(n.Cfg.LabDir, clabconstants.PermissionsOpen)
+	n.sshPubKeys = params.SSHPubKeys
 	if *n.Cfg.Certificate.Issue {
 		certificate, err := n.LoadOrGenerateCertificate(params.Cert, params.TopologyName)
 		if err != nil {
@@ -403,6 +406,12 @@ func (n *ceos) ceosPostDeploy(_ context.Context) error {
 		if v6.IsValid() {
 			cfgs = append(cfgs, fmt.Sprintf("ipv6 address %s", v6.String()))
 		}
+	}
+
+	// add ssh public keys for the admin user
+	for _, key := range n.sshPubKeys {
+		cfgs = append(cfgs, fmt.Sprintf("username admin ssh-key %s",
+			strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))))
 	}
 
 	// add save to startup cmd
